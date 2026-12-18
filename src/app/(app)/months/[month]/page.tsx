@@ -6,7 +6,7 @@ import { ActionButton } from "@/components/action-button";
 import { ExpenseList } from "@/components/expense-list";
 import { SettlementCard } from "@/components/settlement-card";
 import { Empty, Loading, PageHeader, Section } from "@/components/ui";
-import { getMonthSummary, getOpenTrips, getSettings } from "@/lib/data";
+import { getMonthSummary, getOpenTrips, getSettings, getStatementStatus } from "@/lib/data";
 import { addMonths, formatMonth, isMonth } from "@/lib/months";
 
 export default function MonthPage(props: PageProps<"/months/[month]">) {
@@ -23,7 +23,12 @@ async function MonthContent({ params, searchParams }: PageProps<"/months/[month]
   const { month } = await params;
   const { saved } = await searchParams;
   if (!isMonth(month)) notFound();
-  const [summary, settings, trips] = await Promise.all([getMonthSummary(month), getSettings(), getOpenTrips()]);
+  const [summary, settings, trips, statementStatus] = await Promise.all([
+    getMonthSummary(month),
+    getSettings(),
+    getOpenTrips(),
+    getStatementStatus(addMonths(month, 1)),
+  ]);
   const groups = ["variable", "fixed", "other"]
     .map((kind) => ({ kind, items: summary.expenses.filter((e) => e.kind === kind) }))
     .filter((g) => g.items.length > 0);
@@ -33,7 +38,13 @@ async function MonthContent({ params, searchParams }: PageProps<"/months/[month]
     <>
       <PageHeader
         title={formatMonth(month)}
-        subtitle={<>Settled in the <Link className="underline" href={`/statements/${addMonths(month, 1)}`}>{formatMonth(addMonths(month, 1))} statement</Link></>}
+        subtitle={
+          statementStatus === "closed" ? (
+            <>✓ Settled in the <Link className="underline" href={`/statements/${addMonths(month, 1)}`}>{formatMonth(addMonths(month, 1))} statement</Link></>
+          ) : (
+            <>Not settled yet · gets settled in the <Link className="underline" href={`/statements/${addMonths(month, 1)}`}>{formatMonth(addMonths(month, 1))} statement</Link></>
+          )
+        }
       />
       <div className="mb-5 flex items-center justify-between">
         <Link className="btn-secondary" href={`/months/${addMonths(month, -1)}`}>← {formatMonth(addMonths(month, -1), { short: true })}</Link>

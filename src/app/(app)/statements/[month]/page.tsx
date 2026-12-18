@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { deleteAdjustment, reopenStatement } from "@/app/actions";
 import { ActionButton } from "@/components/action-button";
 import { AddAdjustment, StatementSettle } from "@/components/statement-settle";
 import { Loading, Money, Owes, PageHeader, Section } from "@/components/ui";
-import { getSettings, getStatement } from "@/lib/data";
-import { addMonths, formatMonth, isMonth } from "@/lib/months";
+import { getBalance, getMonthExpenses, getSettings, getStatement } from "@/lib/data";
+import { addMonths, currentMonth, formatMonth, isMonth } from "@/lib/months";
 
 export default function StatementPage(props: PageProps<"/statements/[month]">) {
   return (
@@ -19,7 +20,14 @@ export default function StatementPage(props: PageProps<"/statements/[month]">) {
 async function StatementContent({ params }: PageProps<"/statements/[month]">) {
   const { month } = await params;
   if (!isMonth(month)) notFound();
-  const [s, settings] = await Promise.all([getStatement(month), getSettings()]);
+  await connection();
+  const prevMonth = addMonths(month, -1);
+  const [s, settings, prevExpenses, { balance }] = await Promise.all([
+    getStatement(month),
+    getSettings(),
+    getMonthExpenses(prevMonth),
+    getBalance(),
+  ]);
   const currencies = Object.keys(s.byCurrency);
   const beforeLedger = month < settings.ledgerStartMonth;
 
@@ -34,6 +42,13 @@ async function StatementContent({ params }: PageProps<"/statements/[month]">) {
         }
         back="/statements"
       />
+      <p
+        className={`mb-4 inline-block rounded-full px-3 py-1 text-xs font-semibold ${
+          s.status === "closed" ? "bg-brand-50 text-brand-700" : "bg-stone-100 text-stone-600"
+        }`}
+      >
+        {s.status === "closed" ? "✓ Settled" : "Not settled yet"}
+      </p>
       <div className="mb-5 flex items-center justify-between">
         <Link className="btn-secondary" href={`/statements/${addMonths(month, -1)}`}>← {formatMonth(addMonths(month, -1), { short: true })}</Link>
         <Link className="btn-secondary" href={`/statements/${addMonths(month, 1)}`}>{formatMonth(addMonths(month, 1), { short: true })} →</Link>
@@ -103,9 +118,19 @@ async function StatementContent({ params }: PageProps<"/statements/[month]">) {
         </div>
       ) : (
         <>
-          <Section title="Settle">
+          <Section title="Settle & convert to USD">
             {s.lines.length > 0 ? (
-              <StatementSettle month={month} byCurrency={s.byCurrency} fxRates={s.fxRates} />
+              <StatementSettle
+                month={month}
+                monthLabel={formatMonth(month)}
+                expensesMonth={prevMonth}
+                expensesMonthLabel={formatMonth(prevMonth)}
+                expenseCount={prevExpenses.length}
+                byCurrency={s.byCurrency}
+                fxRates={s.fxRates}
+                balanceBefore={balance}
+                early={currentMonth() < month}
+              />
             ) : (
               <p className="text-sm text-stone-500">Nothing to settle.</p>
             )}

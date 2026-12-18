@@ -108,6 +108,16 @@ export async function getStatement(month: string) {
   };
 }
 
+/** Whether a month's statement has been settled (closed) yet. */
+export async function getStatementStatus(month: string): Promise<"open" | "closed"> {
+  await requireSession();
+  const [row] = await getDb()
+    .select({ status: schema.statements.status })
+    .from(schema.statements)
+    .where(eq(schema.statements.month, month));
+  return (row?.status ?? "open") as "open" | "closed";
+}
+
 export async function getPayments() {
   await requireSession();
   const rows = await getDb().select().from(schema.payments).orderBy(desc(schema.payments.date), desc(schema.payments.id));
