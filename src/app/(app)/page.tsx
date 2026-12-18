@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Loading, Money, Owes, Section } from "@/components/ui";
 import { getBalance, getMonthSummary, getStatement, getStatementList } from "@/lib/data";
-import { currentMonth, formatMonth } from "@/lib/months";
+import { addMonths, currentMonth, formatMonth } from "@/lib/months";
 
 export default function HomePage() {
   return (
@@ -28,7 +28,11 @@ async function Dashboard() {
     getMonthSummary(month),
   ]);
   const due = statements.filter((s) => s.status === "open" && s.month <= month);
-  const dueDetails = await Promise.all(due.map((s) => getStatement(s.month)));
+  const nextMonth = addMonths(month, 1);
+  const [dueDetails, upcoming] = await Promise.all([
+    Promise.all(due.map((s) => getStatement(s.month))),
+    getStatement(nextMonth),
+  ]);
 
   return (
     <>
@@ -51,7 +55,19 @@ async function Dashboard() {
 
       <Section title="To settle">
         {dueDetails.length === 0 ? (
-          <p className="card text-sm text-stone-500">Nothing waiting. The {formatMonth(statements[0]?.month ?? month)} statement opens once {formatMonth(month)} is over.</p>
+          <Link href={`/statements/${nextMonth}`} className="card flex items-center justify-between gap-3">
+            <span>
+              <span className="block font-medium">{formatMonth(nextMonth)} statement</span>
+              <span className="text-xs text-stone-500">
+                Not settled yet · ready to settle once {formatMonth(month)} is over
+              </span>
+            </span>
+            <span className="text-right text-sm">
+              {Object.entries(upcoming.byCurrency).map(([c, v]) => (
+                <span key={c} className="block"><Owes natalyOwes={v} currency={c} /></span>
+              ))}
+            </span>
+          </Link>
         ) : (
           <ul className="space-y-2">
             {dueDetails.map((s) => (
@@ -59,7 +75,7 @@ async function Dashboard() {
                 <Link href={`/statements/${s.month}`} className="card flex items-center justify-between">
                   <span>
                     <span className="block font-medium">{formatMonth(s.month)} statement</span>
-                    <span className="text-xs text-stone-500">{s.lines.length} lines · needs the Wise rate</span>
+                    <span className="text-xs text-stone-500">Ready to settle · needs today&apos;s Wise rate</span>
                   </span>
                   <span className="text-right text-sm">
                     {Object.entries(s.byCurrency).map(([c, v]) => (
@@ -86,12 +102,12 @@ async function Dashboard() {
                 <Owes natalyOwes={s.natalyOwes} currency={s.currency} />
               </div>
             ))}
-            <p className="text-xs text-stone-500">{thisMonth.expenses.length} expenses · settled in next month&apos;s statement</p>
+            <p className="text-xs text-stone-500">{thisMonth.expenses.length} expenses · gets settled in the {formatMonth(nextMonth)} statement</p>
           </div>
         )}
       </Section>
 
-      <Link href="/add" className="btn-primary w-full py-4 text-base">📷 Add an expense</Link>
+      <Link href="/add" className="btn-primary w-full py-4 text-base">+ Add an expense</Link>
     </>
   );
 }
