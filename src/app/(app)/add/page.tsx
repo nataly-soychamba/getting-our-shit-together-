@@ -7,7 +7,7 @@ import { todayIso } from "@/lib/months";
 export default function AddPage() {
   return (
     <>
-      <PageHeader title="Add expenses" subtitle="Snap it, check it, save it." />
+      <PageHeader title="Add expenses" subtitle="Who paid, how much, done." />
       <Suspense fallback={<Loading />}>
         <AddContent />
       </Suspense>

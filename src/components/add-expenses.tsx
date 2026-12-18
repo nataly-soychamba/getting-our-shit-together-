@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { addExpenses } from "@/app/actions";
 import { formatMoney } from "@/lib/constants";
 import type { Person } from "@/lib/ledger";
@@ -17,36 +17,36 @@ interface Props {
 let counter = 0;
 const newKey = () => `d${Date.now()}-${counter++}`;
 
-/** Shrink photos before upload: phones produce 4–12 MB images. */
-async function resizeImage(file: File, maxSide = 1800): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not process image"))), "image/jpeg", 0.85),
-  );
+function makeDraft(today: string, defaultShare: number, paidBy: Person): ExpenseDraft {
+  return {
+    key: newKey(),
+    date: today,
+    description: "",
+    category: "Groceries",
+    kind: "variable",
+    currency: "BRL",
+    amount: "",
+    paidBy,
+    philipShare: defaultShare,
+    tripId: null,
+  };
 }
 
 export function AddExpenses({ today, defaultShare, trips }: Props) {
   const router = useRouter();
-  const fileInput = useRef<HTMLInputElement>(null);
   const [me, setMe] = useState<Person>("Nataly");
-  const [drafts, setDrafts] = useState<ExpenseDraft[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
-  const [hint, setHint] = useState("");
-  const [scanning, setScanning] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<ExpenseDraft[]>(() => [makeDraft(today, defaultShare, "Nataly")]);
+  const [open, setOpen] = useState<string | null>(() => drafts[0]?.key ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
 
   useEffect(() => {
     const saved = localStorage.getItem("gost:me");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read device preference once on mount
-    if (saved === "Philip" || saved === "Nataly") setMe(saved);
+    if (saved === "Philip" || saved === "Nataly") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read device preference once on mount
+      setMe(saved);
+      setDrafts((ds) => ds.map((d) => (d.description || d.amount ? d : { ...d, paidBy: saved })));
+    }
   }, []);
 
   function chooseMe(p: Person) {
@@ -55,54 +55,7 @@ export function AddExpenses({ today, defaultShare, trips }: Props) {
     setDrafts((ds) => ds.map((d) => ({ ...d, paidBy: p })));
   }
 
-  const blank = (): ExpenseDraft => ({
-    key: newKey(),
-    date: today,
-    description: "",
-    category: "Groceries",
-    kind: "variable",
-    currency: "BRL",
-    amount: "",
-    paidBy: me,
-    philipShare: defaultShare,
-    tripId: null,
-  });
-
-  async function onFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-    setError(null);
-    setNote(null);
-    setScanning(true);
-    try {
-      const form = new FormData();
-      for (const f of Array.from(files).slice(0, 5)) form.append("images", await resizeImage(f), "receipt.jpg");
-      if (hint.trim()) form.append("hint", hint.trim());
-      const res = await fetch("/api/scan", { method: "POST", body: form });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Scan failed");
-      const scanned: ExpenseDraft[] = data.expenses.map(
-        (x: { date: string; description: string; amount: number; currency: string; category: string; kind: ExpenseDraft["kind"] }) => ({
-          ...blank(),
-          key: newKey(),
-          date: /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : today,
-          description: x.description,
-          amount: x.amount.toFixed(2),
-          currency: x.currency.toUpperCase(),
-          category: x.category,
-          kind: x.kind,
-        }),
-      );
-      if (scanned.length === 0) setError("I couldn't find any expense in that image. You can add it by hand.");
-      setDrafts((ds) => [...ds, ...scanned]);
-      if (scanned.length === 1) setOpen(scanned[0].key);
-      if (data.note) setNote(data.note);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Scan failed");
-    } finally {
-      setScanning(false);
-      if (fileInput.current) fileInput.current.value = "";
-    }
-  }
+  const blank = () => makeDraft(today, defaultShare, me);
 
   function save() {
     setError(null);
@@ -113,7 +66,7 @@ export function AddExpenses({ today, defaultShare, trips }: Props) {
       return;
     }
     startSaving(async () => {
-      const r = await addExpenses(drafts.map((d) => draftToInput(d, "scan")));
+      const r = await addExpenses(drafts.map((d) => draftToInput(d, "manual")));
       if (!r.ok) {
         setError(r.error);
         return;
@@ -131,38 +84,10 @@ export function AddExpenses({ today, defaultShare, trips }: Props) {
         <PersonPicker value={me} onChange={chooseMe} />
       </div>
 
-      <div className="card space-y-3">
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={(e) => onFiles(e.target.files)}
-        />
-        <button className="btn-primary w-full py-4 text-base" disabled={scanning} onClick={() => fileInput.current?.click()}>
-          {scanning ? (
-            <>
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              Reading receipt…
-            </>
-          ) : (
-            <>📷 Photo or screenshot of a receipt</>
-          )}
-        </button>
-        <input
-          className="field text-sm"
-          value={hint}
-          onChange={(e) => setHint(e.target.value)}
-          placeholder="Optional note for the reader, e.g. “only the iFood ones”"
-        />
-        <p className="text-xs text-stone-500">
-          Receipts, Nubank/card screenshots or iFood orders. Up to 5 images at once. Nothing is saved until you
-          check and tap Save.
-        </p>
-      </div>
+      <p className="rounded-xl bg-stone-100 p-3 text-xs text-stone-600">
+        Have screenshots or receipts? Send them to Claude in the chat and it will add them for you.
+      </p>
 
-      {note && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">⚠️ {note}</p>}
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       {drafts.map((d, i) => {
@@ -204,7 +129,7 @@ export function AddExpenses({ today, defaultShare, trips }: Props) {
           setOpen(d.key);
         }}
       >
-        + Add by hand
+        + Add another
       </button>
 
       {drafts.length > 0 && (

@@ -8,7 +8,7 @@ installment plans (parcelas), and one running balance in USD. It replaces the mo
 
 | Spreadsheet | App |
 |---|---|
-| A new tab every month (BR / US) | **Months**: one page per month, any currency. Snap a receipt or screenshot, Claude reads it, you confirm who paid. |
+| A new tab every month (BR / US) | **Months**: one page per month, any currency. Add an expense in a few taps: what, how much, who paid. (Screenshots: send them to Claude in chat.) |
 | Fixed expenses block | **Settings → Fixed monthly expenses**, added to a month with one tap. |
 | Settlement box at the top of each tab | Calculated live per currency (same formula: paid − share). |
 | "Getting our shit together" tab | **Parcelas** (installment plans, USD or BRL) + **Statements**. |
@@ -40,7 +40,6 @@ npm run dev
 | `DATABASE_URL` | Postgres connection string (Neon pooled URL in production) |
 | `APP_PASSWORD` | The shared password you both sign in with |
 | `SESSION_SECRET` | Random string, 32+ chars (`openssl rand -hex 32`) |
-| `ANTHROPIC_API_KEY` | For reading receipt photos |
 
 ## Deploying (Vercel + Neon)
 
